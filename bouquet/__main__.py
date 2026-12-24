@@ -1,4 +1,4 @@
-"""Entrada: python -m bouquet [terminal | imagen | video]"""
+"""Entrada: python flowers_4_carli.py [terminal | imagen | video]"""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import argparse
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(prog="bouquet", description="Bouquet 3D hecho de letras.")
+    ap = argparse.ArgumentParser(prog="flowers_4_carli.py", description="Bouquet 3D hecho de letras.")
     sub = ap.add_subparsers(dest="modo")
     ver = sub.add_parser("terminal", help="interactivo en la consola (por defecto)")
     ver.add_argument("--fps", type=int, default=24)
@@ -28,8 +28,8 @@ def main() -> None:
         from PIL import Image
 
         from .video import preparar
-        lienzo, secuencia = preparar(args.ancho, args.alto, args.letra, args.fuente)
-        Image.fromarray(lienzo.pintar(secuencia.cuadro(args.segundo))).save(args.salida)
+        lienzo, secuencia, ventana = preparar(args.ancho, args.alto, args.letra, args.fuente)
+        Image.fromarray(lienzo.pintar(secuencia.cuadro(args.segundo), ventana=ventana, t=args.segundo)).save(args.salida)
         print(f"Guardado: {args.salida}")
     elif args.modo == "video":
         from .video import exportar

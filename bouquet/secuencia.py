@@ -12,9 +12,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from .config import ROSA, ROSADOS, VACIO, Config, Guion
+from .config import PETALO, ROSA, ROSADOS, VACIO, Config, Guion, Petalos
 from .escena import Escena, Letras, desenfocar
-from .geometria import degradado, suavizar
+from .geometria import TAU, degradado, normales, suavizar
 
 FUENTE_FRASE = Path(__file__).parent / "fuentes" / "Courgette-Regular.woff"
 
@@ -39,9 +39,59 @@ class Cuadro:
     vuelo: Vuelo | None = None
 
 
+class Lluvia:
+    """Petalos sueltos que caen girando, en bucle, detras del bouquet."""
+
+    def __init__(self, escena: Escena, cfg: Config, ajuste: Petalos):
+        self.escena, self.ajuste = escena, ajuste
+        rng = np.random.default_rng(41)
+        n = ajuste.cantidad
+        cam = escena.cam
+        self.alto = 1.25 * max(escena.filas * escena.razon * escena.tam, cam.alto_visible)
+        ancho = 1.25 * escena.columnas * escena.tam
+        # Azar estratificado: reparto parejo, sin cumulos ni vacios.
+        self.x = ancho * ((np.arange(n) * 0.618 + rng.uniform(0, 0.25, n)) % 1.0 - 0.5)
+        self.y = self.alto * ((np.arange(n) + rng.random(n)) / n)
+        self.z = rng.uniform(*ajuste.fondo, n)
+        self.cae = rng.uniform(*ajuste.caida, n)
+        self.vaiven, self.fase = rng.uniform(0.10, 0.34, n), rng.uniform(0, TAU, (3, n))
+        self.ritmo = rng.uniform(0.25, 0.60, (3, n))
+        lado = max(5, int(1.3 * 2 * ajuste.tamano[1] * escena.muestras[0] / escena.tam))
+        s, u = np.meshgrid(np.linspace(0, 1, lado), np.linspace(-1, 1, lado), indexing="ij")
+        ancho_petalo = 0.72 * np.sin(np.pi * (0.06 + 0.82 * s)) ** 0.7
+        hoja = np.stack([ancho_petalo * u, 2 * s - 1, 0.55 * ancho_petalo * u**2 + 0.35 * s**2], axis=-1)
+        escala = rng.uniform(*ajuste.tamano, n)
+        self.puntos = (hoja.reshape(1, -1, 3) * escala[:, None, None]).astype(np.float32)
+        self.nrm = normales(hoja).reshape(-1, 3).astype(np.float32)
+        c = cfg.colores
+        rosas = ROSADOS[cfg.rosado]
+        gamas = [(rosas[0], rosas[1], rosas[2]), (rosas[1], rosas[2], rosas[3]),
+                 (c.tulipan_filo, c.tulipan, c.tulipan_hondo)]
+        tono = np.clip(1 - s + 0.15 * np.cos(9 * u), 0, 1).ravel()
+        self.color = np.concatenate([degradado(gamas[k % 3], tono) for k in range(n)]).astype(np.float32)
+        self.tipo = np.full(len(self.color), PETALO, np.int8)
+
+    def dibujar(self, t: float):
+        a, b, c = self.fase + self.ritmo * t
+        ca, sa, cb, sb, cc, sc = np.cos(a), np.sin(a), np.cos(b), np.sin(b), np.cos(c), np.sin(c)
+        rot = np.stack([np.stack([ca * cb, ca * sb * sc - sa * cc, ca * sb * cc + sa * sc]),
+                        np.stack([sa * cb, sa * sb * sc + ca * cc, sa * sb * cc - ca * sc]),
+                        np.stack([-sb, cb * sc, cb * cc])]).transpose(2, 0, 1).astype(np.float32)
+        y = (self.y - self.cae * t) % self.alto - self.alto / 2
+        # El origen vertical de la escena esta en eje_y; los petalos cubren la pantalla.
+        y = y + (self.escena.eje_y - 0.5) * self.escena.filas * self.escena.razon * self.escena.tam
+        lugar = np.stack([self.x + self.vaiven * np.sin(0.45 * t + self.fase[0]), y, self.z], axis=1)
+        pos = (self.puntos @ rot + lugar[:, None]).reshape(-1, 3).astype(np.float32)
+        nrm = (self.nrm[None] @ rot).reshape(-1, 3)
+        return self.escena.trazar(pos, nrm, np.eye(3, dtype=np.float32), self.color, self.tipo)
+
+
 class Secuencia:
-    def __init__(self, escena: Escena, letras: Letras, cfg: Config, guion: Guion):
+    def __init__(self, escena: Escena, letras: Letras, cfg: Config, guion: Guion,
+                 ventana=None, celda=(1, 1)):
         self.escena, self.letras, self.cfg, self.guion = escena, letras, cfg, guion
+        self.ventana, self.celda = ventana, celda
+        self.lluvia = Lluvia(escena, cfg, Petalos())
         self.forma = (escena.filas, escena.columnas)
         g = guion
         self.t_nace = g.negro_inicial
@@ -50,6 +100,8 @@ class Secuencia:
         self.t_vacio = self.t_suelta + g.deconstruir
         self.t_frase = self.t_vacio + g.reunir
         self.t_apaga = self.t_frase + g.leer
+        if ventana:
+            ventana.giro = self.giro
         self._preparar()
 
     # --- Preparacion ---------------------------------------------------------
@@ -95,9 +147,25 @@ class Secuencia:
         self.viaje_letra = letra[o], self.frase_letra[d]
         self.viaje_color = color[o], self.frase_color[d]
         self.sale = self.t_suelta + (self.t_vacio - self.t_suelta) * self.suelta[o] / 0.94
+        if self.ventana:
+            self._desde_codigo(rng)
         self.llega = self.t_vacio + self.guion.reunir * (0.35 + 0.63 * rng.random(n))
         self.deriva = np.stack([rng.normal(-0.10, 0.10, n) * filas, rng.normal(0, 0.16, n) * cols], axis=1)
         self.fase = rng.uniform(0, 2 * np.pi, n)
+
+    def _desde_codigo(self, rng) -> None:
+        """Parte de la frase nace de las letras del codigo en pantalla."""
+        x, y, letra, color, sale = self.ventana.letras_finales()
+        n = min(len(x), len(self.o) * 2 // 5)
+        quien = rng.choice(len(self.o), n, replace=False)
+        cual = rng.choice(len(x), n, replace=False)
+        self.o = self.o.astype(float)
+        self.o[quien] = np.stack([y[cual] / self.celda[1], x[cual] / self.celda[0]], axis=1)
+        self.viaje_color[0][quien] = color[cual]
+        indice = {ch: i for i, ch in enumerate(self.letras.alfabeto)}
+        self.viaje_letra[0][quien] = [indice.get(letra[k], self.viaje_letra[0][q])
+                                      for k, q in zip(cual, quien)]
+        self.sale[quien] = sale[cual]
 
     def _frase(self) -> tuple[np.ndarray, np.ndarray]:
         """Dibuja la frase en la rejilla con volumen y degradado de las rosas."""
@@ -140,26 +208,42 @@ class Secuencia:
         return np.clip(color, 0, 255), cubre
 
     # --- Cuadros -------------------------------------------------------------
-    def bouquet(self, giro: float, inclinacion=None, zoom=1.0) -> Cuadro:
-        """Bouquet completo, sin guion: lo usa el modo interactivo."""
+    def bouquet(self, giro: float, inclinacion=None, zoom=1.0, reloj=None) -> Cuadro:
+        """Bouquet completo. Con `reloj` agrega los petalos de fondo."""
         color, material = self.escena.dibujar(giro, inclinacion, zoom)
         letra = self.letras.elegir(color, material)
-        return Cuadro(color, letra, np.where(letra >= 0, self.cfg.luz.relleno_celda, 0.0))
+        q = Cuadro(color, letra, np.where(letra >= 0, self.cfg.luz.relleno_celda, 0.0))
+        if reloj is not None:
+            self._fondo(q, reloj, self.lluvia.ajuste.luz)
+        return q
 
     def cuadro(self, t: float) -> Cuadro:
         if t < self.t_vacio:
             base = self.bouquet(self.giro(t))
             if t < self.t_pleno:
-                self._construir(base, (t - self.t_nace) / self.guion.construir)
+                avance = (t - self.t_nace) / self.guion.construir
+                self._construir(base, self.ventana.frente(avance) if self.ventana else avance)
             elif t > self.t_suelta:
                 self._soltar(base, (t - self.t_suelta) / self.guion.deconstruir)
         else:
             base = Cuadro(np.zeros((*self.forma, 3)), np.full(self.forma, -1), np.zeros(self.forma))
         if t > self.t_suelta:
             self._escribir(base, t)
+        a = self.lluvia.ajuste
+        nivel = a.luz + (a.luz_frase - a.luz) * suavizar(self.t_vacio, self.t_frase, t)
+        self._fondo(base, t, nivel * suavizar(0.3, 4.0, t))
         if t > self.t_apaga:
             base.color = base.color * (1 - suavizar(self.t_apaga, self.t_apaga + self.guion.apagar * 0.9, t))
         return base
+
+    def _fondo(self, q: Cuadro, t: float, nivel: float) -> None:
+        """Petalos solo en celdas libres: nunca tapan flores, letras ni frase."""
+        color, material = self.lluvia.dibujar(t)
+        letra = self.letras.elegir(color, material)
+        libre = (q.letra < 0) & (letra >= 0)
+        q.color = np.where(libre[..., None], color * nivel, q.color)
+        q.letra = np.where(libre, letra, q.letra)
+        q.fondo = np.where(libre, self.cfg.luz.relleno_celda, q.fondo)
 
     def _construir(self, q: Cuadro, avance: float) -> None:
         """Primero llega la letra sola, luego se llena la celda."""

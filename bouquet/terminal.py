@@ -10,7 +10,8 @@ import time
 
 import numpy as np
 
-from .armado import armar
+from flowers_4_carli import armar
+
 from .config import Config, Guion
 from .escena import Escena, Letras
 from .secuencia import Cuadro, Secuencia
@@ -110,7 +111,7 @@ def _bucle(teclado: Teclado, fps: int) -> None:
     guion, tamano, sec = Guion(), None, None
     modo, t = "construir", 0.0
     giro, inclinacion, zoom, pausa = 0.0, Config().camara.inclinacion, 1.0, False
-    raton, antes = None, time.perf_counter()
+    raton, antes, reloj = None, time.perf_counter(), 0.0
     while True:
         actual = shutil.get_terminal_size()
         if actual != tamano:
@@ -148,14 +149,14 @@ def _bucle(teclado: Teclado, fps: int) -> None:
                 raton = (int(x), int(y)) if final == "M" else None
 
         if not pausa:
-            t += dt
+            t, reloj = t + dt, reloj + dt
             giro -= 360.0 * dt / guion.vuelta if modo == "libre" else 0.0
         if modo == "construir" and t >= sec.t_pleno:
             modo, giro = "libre", sec.giro(t)
         if modo == "historia" and t >= guion.duracion:
             modo, t = "construir", 0.0
 
-        q = sec.bouquet(giro, inclinacion, zoom) if modo == "libre" else sec.cuadro(t)
+        q = sec.bouquet(giro, inclinacion, zoom, reloj) if modo == "libre" else sec.cuadro(t)
         pie = AYUDA[: tamano.columns - 1].ljust(tamano.columns - 1)
         # 2026: actualizacion sincronizada, evita cortes en terminales compatibles.
         sys.stdout.write("\x1b[?2026h" + a_ansi(q, sec.letras.alfabeto)

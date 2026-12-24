@@ -9,21 +9,28 @@ import subprocess
 import sys
 import time
 
-from .armado import armar
-from .config import Config, Guion
+from flowers_4_carli import armar
+
+from .config import GUION_VIDEO, Config
 from .escena import Escena
 from .lienzo import Lienzo
 from .secuencia import Secuencia
+from .ventana import Ventana
 
-_taller: tuple[Lienzo, Secuencia] | None = None
+EJE_Y = 0.335  # el bouquet sube para dejar lugar a la ventana de codigo
+
+_taller: tuple | None = None
 
 
-def preparar(ancho: int, alto: int, letra: int, fuente: str | None = None) -> tuple[Lienzo, Secuencia]:
+def preparar(ancho: int, alto: int, letra: int, fuente: str | None = None) -> tuple[Lienzo, Secuencia, Ventana]:
     cfg = Config()
     lienzo = Lienzo(ancho, alto, letra, fuente)
     medidas = lienzo.columnas, lienzo.filas, lienzo.razon
     nube = armar(cfg, Escena.paso_nube(*medidas, cfg.camara))
-    return lienzo, Secuencia(Escena(nube, cfg, *medidas), lienzo.letras, cfg, Guion())
+    ventana = Ventana(ancho, alto, GUION_VIDEO, fuente)
+    escena = Escena(nube, cfg, *medidas, eje_y=EJE_Y)
+    secuencia = Secuencia(escena, lienzo.letras, cfg, GUION_VIDEO, ventana, (lienzo.celda_w, lienzo.celda_h))
+    return lienzo, secuencia, ventana
 
 
 def _iniciar(*args) -> None:
@@ -32,15 +39,15 @@ def _iniciar(*args) -> None:
 
 
 def _cuadro(t: float) -> bytes:
-    lienzo, secuencia = _taller
-    return lienzo.pintar(secuencia.cuadro(t)).tobytes()
+    lienzo, secuencia, ventana = _taller
+    return lienzo.pintar(secuencia.cuadro(t), ventana=ventana, t=t).tobytes()
 
 
 def exportar(salida: str, ancho=1080, alto=1920, letra=10, fps=30, calidad=20, fuente=None,
              procesos: int | None = None) -> None:
     if not shutil.which("ffmpeg"):
         sys.exit("Falta ffmpeg en el PATH.")
-    total = round(Guion().duracion * fps)
+    total = round(GUION_VIDEO.duracion * fps)
     orden = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
              "-s", f"{ancho}x{alto}", "-r", str(fps), "-i", "-",
              "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "medium",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 SEMILLA = 11
 
@@ -66,7 +66,7 @@ class Config:
 
 
 # --- Materiales y palabras ---------------------------------------------------
-VACIO, ROSA, LIRIO, TULIPAN, ESTAMBRE, TALLO, HOJA, CINTA = range(8)
+VACIO, ROSA, LIRIO, TULIPAN, ESTAMBRE, TALLO, HOJA, CINTA, PETALO = range(9)
 
 # REVIEW: palabras que forman cada parte del bouquet. Se escriben tal cual.
 PALABRAS = {
@@ -77,6 +77,7 @@ PALABRAS = {
     TALLO: ("entrelazar",),
     HOJA: ("dormitar",),
     CINTA: ("farid", "Carla", "nosotros"),
+    PETALO: ("Carla", "amor"),
 }
 SEPARADOR = "."
 LUZ_MINIMA = 5  # por debajo no se escribe letra
@@ -101,3 +102,19 @@ class Guion:
     def duracion(self) -> float:
         return (self.negro_inicial + self.construir + self.contemplar + self.deconstruir
                 + self.reunir + self.leer + self.apagar)
+
+
+# REVIEW: ritmo del video. Construye mas lento para que el codigo se alcance a seguir.
+GUION_VIDEO = replace(Guion(), negro_inicial=2.5, construir=40.0)
+
+
+@dataclass(frozen=True)
+class Petalos:
+    """Petalos que caen detras del bouquet."""
+
+    cantidad: int = 44
+    luz: float = 0.42        # respecto a las flores: fondo, no protagonista
+    luz_frase: float = 0.16  # durante la frase final
+    caida: tuple = (0.22, 0.46)  # unidades por segundo
+    tamano: tuple = (0.13, 0.27)
+    fondo: tuple = (-3.6, -1.9)  # profundidad: siempre detras de las flores

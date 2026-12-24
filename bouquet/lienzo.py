@@ -11,6 +11,7 @@ from .escena import Letras, desenfocar
 
 FUENTES = (
     "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Bold.ttf",
+    "/Library/Fonts/JetBrainsMono-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
     "/System/Library/Fonts/Menlo.ttc",
     "C:/Windows/Fonts/consolab.ttf",
@@ -50,22 +51,27 @@ class Lienzo:
             atlas[i] = np.asarray(celda, np.float32) / 255.0
         return atlas
 
-    def pintar(self, cuadro, halo: float = 0.12) -> np.ndarray:
-        """Convierte un Cuadro en una imagen RGB uint8."""
+    def pintar(self, cuadro, halo: float = 0.12, ventana=None, t: float = 0.0) -> np.ndarray:
+        """Convierte un Cuadro en una imagen RGB uint8, con ventana de codigo opcional."""
         color = np.where((cuadro.letra < 0)[..., None], 0, cuadro.color).astype(np.float32)
         tinta = self.atlas[cuadro.letra]
         fondo = cuadro.fondo[..., None, None].astype(np.float32)
         mascara = (fondo + (1 - fondo) * tinta).transpose(0, 2, 1, 3)
         alto, ancho = self.filas * self.celda_h, self.columnas * self.celda_w
         imagen = (mascara[..., None] * color[:, None, :, None, :]).reshape(alto, ancho, 3)
-        if cuadro.vuelo is not None:
-            self._volar(imagen, cuadro.vuelo)
         if halo:
             brillo = color * (0.35 + 0.65 * cuadro.fondo[..., None] / max(cuadro.fondo.max(), 1e-3))
             for radio in (3, 6):
                 brillo = desenfocar(desenfocar(brillo, radio, 0), radio, 1)
             resplandor = Image.fromarray(np.clip(brillo * halo, 0, 255).astype(np.uint8))
             imagen += np.asarray(resplandor.resize((ancho, alto), Image.BICUBIC), np.float32)
+        # Al construir, las letras salen por detras de la ventana; al soltar, pasan por delante.
+        if ventana and t >= ventana.t_suelta:
+            ventana.componer(imagen, t, cuadro)
+        if cuadro.vuelo is not None:
+            self._volar(imagen, cuadro.vuelo)
+        if ventana and t < ventana.t_suelta:
+            ventana.componer(imagen, t, cuadro)
         y, x = (alto - self.alto) // 2, (ancho - self.ancho) // 2
         return np.clip(imagen[y : y + self.alto, x : x + self.ancho], 0, 255).astype(np.uint8)
 

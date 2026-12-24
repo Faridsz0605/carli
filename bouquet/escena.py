@@ -6,14 +6,14 @@ import math
 
 import numpy as np
 
-from .config import CINTA, ESTAMBRE, HOJA, LIRIO, LUZ_MINIMA, PALABRAS, ROSA, SEPARADOR, TALLO, TULIPAN, VACIO, Config
+from .config import CINTA, ESTAMBRE, HOJA, LIRIO, LUZ_MINIMA, PALABRAS, PETALO, ROSA, SEPARADOR, TALLO, TULIPAN, VACIO, Config
 from .geometria import normalizar, suavizar
 
-MATERIALES = 8
+MATERIALES = 9
 AMBIENTE = np.zeros(MATERIALES, np.float32)
-AMBIENTE[[ROSA, LIRIO, TULIPAN, ESTAMBRE, TALLO, HOJA, CINTA]] = (0.38, 0.30, 0.42, 0.42, 0.36, 0.32, 0.38)
+AMBIENTE[[ROSA, LIRIO, TULIPAN, ESTAMBRE, TALLO, HOJA, CINTA, PETALO]] = (0.38, 0.30, 0.42, 0.42, 0.36, 0.32, 0.38, 0.45)
 ESPECULAR = np.zeros(MATERIALES, np.float32)
-ESPECULAR[[ROSA, LIRIO, TULIPAN, ESTAMBRE, TALLO, HOJA, CINTA]] = (0.07, 0.08, 0.10, 0.15, 0.10, 0.16, 0.30)
+ESPECULAR[[ROSA, LIRIO, TULIPAN, ESTAMBRE, TALLO, HOJA, CINTA, PETALO]] = (0.07, 0.08, 0.10, 0.15, 0.10, 0.16, 0.30, 0.05)
 
 
 def desenfocar(campo: np.ndarray, radio: int, eje: int) -> np.ndarray:
@@ -31,11 +31,12 @@ class Escena:
     """
 
     def __init__(self, nube, cfg: Config, columnas: int, filas: int, razon_celda: float,
-                 muestras=(2, 3), camara=None):
+                 muestras=(2, 3), camara=None, eje_y=0.5):
         self.cfg, self.cam = cfg, camara or cfg.camara
         self.pos, self.nrm, self.color, self.material = nube
         self.columnas, self.filas, self.muestras = columnas, filas, muestras
         self.razon = razon_celda  # alto / ancho de la celda
+        self.eje_y = eje_y        # altura del bouquet en pantalla, 0 arriba, 1 abajo
         self.tam = self.tam_celda(columnas, filas, razon_celda, self.cam)
         self.luz = normalizar(np.array(cfg.luz.direccion, np.float32))
 
@@ -59,14 +60,17 @@ class Escena:
     def dibujar(self, giro: float, inclinacion: float | None = None, zoom: float = 1.0):
         """Devuelve (color 0..255, material) por celda."""
         rot = self._rotacion(giro, self.cam.inclinacion if inclinacion is None else inclinacion)
+        centro = np.array([0, self.cam.centro_y, 0], np.float32)
+        return self.trazar((self.pos - centro) @ rot, self.nrm, rot, self.color, self.material, zoom)
+
+    def trazar(self, pos, nrm, rot, base, tipo, zoom=1.0):
+        """Proyecta puntos ya ubicados frente a la camara."""
         mx, my = self.muestras
         cols, filas = self.columnas * mx, self.filas * my
-        centro = np.array([0, self.cam.centro_y, 0], np.float32)
-        pos = (self.pos - centro) @ rot
         prof = self.cam.distancia - pos[:, 2]
         escala = zoom * self.cam.distancia / (self.tam * prof)
         col = np.floor((self.columnas / 2 + escala * pos[:, 0]) * mx).astype(np.int32)
-        fila = np.floor((self.filas / 2 - escala * pos[:, 1] / self.razon) * my).astype(np.int32)
+        fila = np.floor((self.filas * self.eje_y - escala * pos[:, 1] / self.razon) * my).astype(np.int32)
         dentro = np.flatnonzero((col >= 0) & (col < cols) & (fila >= 0) & (fila < filas))
         sub, prof = fila[dentro] * cols + col[dentro], prof[dentro]
 
@@ -75,30 +79,29 @@ class Escena:
         np.minimum.at(cerca, sub, prof)
         frente = np.flatnonzero(prof <= cerca[sub] + 0.020)
         ids, sub, prof = dentro[frente], sub[frente], prof[frente]
-        luz = self._iluminar(ids, pos[ids], self.nrm[ids] @ rot)
+        luz = self._iluminar(tipo[ids], base[ids], pos[ids], nrm[ids] @ rot)
 
         cuenta = np.maximum(np.bincount(sub, minlength=total), 1)
         color = np.stack([np.bincount(sub, luz[:, k], minlength=total) / cuenta for k in range(3)], axis=1)
         material = np.zeros(total, np.int64)
         primero = prof == cerca[sub]
-        material[sub[primero]] = self.material[ids[primero]]
+        material[sub[primero]] = tipo[ids[primero]]
         cerca, material = cerca.reshape(filas, cols), material.reshape(filas, cols)
         color = color.reshape(filas, cols, 3) * self._contacto(cerca, zoom)[..., None]
         return self._reducir(color, material)
 
-    def _iluminar(self, ids, pos, nrm) -> np.ndarray:
-        material = self.material[ids]
+    def _iluminar(self, material, base, pos, nrm) -> np.ndarray:
         vista = normalizar(np.array([0, 0, self.cam.distancia], np.float32) - pos)
         nrm = nrm * np.where(np.einsum("ij,ij->i", nrm, vista) < 0, -1.0, 1.0)[:, None]
         incidencia = nrm @ self.luz
         difusa = np.maximum((incidencia + 0.30) / 1.30, 0.0)
         reflejo = np.maximum(np.einsum("ij,ij->i", nrm, normalizar(self.luz + vista)), 0.0)
         ambiente = AMBIENTE[material]
-        fina = np.isin(material, (ROSA, LIRIO, TULIPAN, HOJA))
+        fina = np.isin(material, (ROSA, LIRIO, TULIPAN, HOJA, PETALO))
         traspaso = self.cfg.luz.translucidez * np.maximum(-incidencia, 0.0) * fina
         luz = (ambiente + (1.10 - ambiente) * difusa + traspaso)
         tinte = np.array([1.0, 0.965, 0.93], np.float32)
-        color = self.color[ids] * luz[:, None] * tinte
+        color = base * luz[:, None] * tinte
         return color + (255.0 * ESPECULAR[material] * reflejo**18)[:, None]
 
     def _contacto(self, cerca: np.ndarray, zoom: float) -> np.ndarray:
