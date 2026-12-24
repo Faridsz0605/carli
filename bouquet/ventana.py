@@ -109,9 +109,9 @@ class Ventana:
 
     def _ritmo(self) -> None:
         """Peso de cada linea al escribir: la tabla de flores va mas despacio."""
-        peso = np.array([10 + len(x.strip()) for x in self.lineas], float)
+        peso = np.array([45 + len(x.strip()) for x in self.lineas], float)
         a, b = self.tabla
-        peso[a : b + 1] *= 3.0
+        peso[a : b + 1] *= 1.8
         self.fin = np.cumsum(peso) / peso.sum()          # avance al terminar cada linea
         self.fin[0] = 0.0                                # la orden se teclea antes
         puntos = [(0.0, 0.0)]

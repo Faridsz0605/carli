@@ -21,7 +21,7 @@ def main() -> None:
             p.add_argument("--segundo", type=float, default=30.0, help="instante del guion")
         else:
             p.add_argument("--fps", type=int, default=30)
-            p.add_argument("--calidad", type=int, default=20, help="CRF: menor es mejor y mas pesado")
+            p.add_argument("--calidad", type=int, default=23, help="CRF: menor es mejor y mas pesado")
     args = ap.parse_args()
 
     if args.modo == "imagen":

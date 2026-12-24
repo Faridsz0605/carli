@@ -43,7 +43,7 @@ def _cuadro(t: float) -> bytes:
     return lienzo.pintar(secuencia.cuadro(t), ventana=ventana, t=t).tobytes()
 
 
-def exportar(salida: str, ancho=1080, alto=1920, letra=10, fps=30, calidad=20, fuente=None,
+def exportar(salida: str, ancho=1080, alto=1920, letra=10, fps=30, calidad=23, fuente=None,
              procesos: int | None = None) -> None:
     if not shutil.which("ffmpeg"):
         sys.exit("Falta ffmpeg en el PATH.")
