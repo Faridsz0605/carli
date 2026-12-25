@@ -1,4 +1,4 @@
-"""Entrada: python flowers_4_carli.py [terminal | imagen | video]"""
+"""Entrada: python flowers_4_carli.py [terminal | imagen | video | web]"""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ def main() -> None:
         else:
             p.add_argument("--fps", type=int, default=30)
             p.add_argument("--calidad", type=int, default=23, help="CRF: menor es mejor y mas pesado")
+    sub.add_parser("web", help="actualiza los datos de docs/ para GitHub Pages")
     args = ap.parse_args()
 
     if args.modo == "imagen":
@@ -34,6 +35,9 @@ def main() -> None:
     elif args.modo == "video":
         from .video import exportar
         exportar(args.salida, args.ancho, args.alto, args.letra, args.fps, args.calidad, args.fuente)
+    elif args.modo == "web":
+        from .web import exportar
+        exportar()
     else:
         from .terminal import ejecutar
         ejecutar(getattr(args, "fps", 24))

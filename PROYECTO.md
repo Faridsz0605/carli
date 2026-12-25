@@ -54,6 +54,12 @@ Casi. Se conservan las tildes (á, ó) para no escribir mal las palabras.
 **Por que no Node?**
 Python cubre todo: numpy calcula, Pillow dibuja letras, ffmpeg codifica. Node sumaria una dependencia sin aporte.
 
+**Como funciona la version web?**
+Python exporta los puntos que calcula `armar()` y el navegador los dibuja con la misma luz, celdas y guion.
+No ejecuta Python: la ventana muestra el archivo que genero esos datos.
+La historia termina en la frase y se queda ahi, sin volver al negro.
+`noindex` pide a buscadores no listarla, pero cualquiera con el enlace puede verla.
+
 **Que falta verificar?**
 Buscar `REVIEW` en `bouquet/config.py`. La posicion de cada flor se ajusta en `FLORES`,
 al final de `flowers_4_carli.py`. La pagina de referencia no declara licencia:

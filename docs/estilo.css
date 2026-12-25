@@ -1,0 +1,52 @@
+@font-face { font-family: "JetBrains Mono"; src: url("fuentes/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
+@font-face { font-family: "Courgette"; src: url("fuentes/Courgette-Regular.woff2") format("woff2"); }
+
+:root {
+  --texto: #ded0ca;
+  --suave: #b0887f;
+  --fondo: #0d0a0c;
+  --borde: #5c4242;
+  --letra: 9px;
+  --renglon: 12px;
+}
+
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: #000; overflow: hidden; }
+body { font: 700 13px/1.4 "JetBrains Mono", ui-monospace, monospace; color: var(--texto); touch-action: none; user-select: none; -webkit-user-select: none; }
+
+/* El lienzo va encima y deja un hueco transparente donde esta la ventana. */
+#lienzo { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+body:not(.listo) > :is(.ventana, #lienzo, nav) { visibility: hidden; }
+
+.ventana { position: fixed; display: flex; flex-direction: column; background: var(--fondo); border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; }
+.ventana header { position: relative; display: flex; align-items: center; gap: 7px; flex: none; height: 30px; padding: 0 12px; background: #1c1518; }
+.ventana header i { width: 10px; height: 10px; border-radius: 50%; background: #ce5060; }
+.ventana header i:nth-child(2) { background: #eca078; }
+.ventana header i:nth-child(3) { background: #789e60; }
+.ventana h1 { position: absolute; inset: 0; font: inherit; font-size: 12px; line-height: 30px; text-align: center; pointer-events: none; }
+.ventana footer { display: flex; justify-content: space-between; flex: none; height: 26px; padding: 0 12px; font-size: 11px; line-height: 24px; color: var(--suave); white-space: pre; }
+
+.rollo { flex: 1; min-height: 0; margin: 6px 0 0; overflow: hidden; scrollbar-color: var(--borde) transparent; }
+.rollo.libre { overflow: auto; touch-action: pan-x pan-y; user-select: text; -webkit-user-select: text; }
+.codigo { position: relative; font-size: var(--letra); line-height: var(--renglon); white-space: pre; will-change: transform; font-variant-ligatures: none; }
+.renglon { height: var(--renglon); padding-left: 5ch; margin-left: 12px; position: relative; visibility: hidden; }
+.renglon.orden { padding-left: 0; }
+.renglon.visto { visibility: visible; }
+.renglon::before { content: attr(data-n); position: absolute; left: 0; width: 3ch; text-align: right; color: #625050; }
+.renglon b { display: inline-block; font-weight: inherit; vertical-align: top; overflow: hidden; height: var(--renglon); }
+.renglon.flor { background: linear-gradient(90deg, transparent 4ch, rgb(var(--tono) / var(--luz, 0)) 4ch 38ch, transparent 38ch); }
+.cursor { position: absolute; left: 12px; top: 0; width: 1ch; height: var(--renglon); background: #ffb29e; }
+
+.clave { color: #f67092; } .cadena { color: #ffbca4; } .numero { color: #e29254; } .nota { color: #789e60; }
+.nombre { color: #faf6ec; } .orden { color: #b2d08c; }
+
+#controles { position: fixed; top: env(safe-area-inset-top, 0); right: env(safe-area-inset-right, 0); display: flex; opacity: .75; }
+#controles > * { min-height: 44px; padding: 12px 10px; font: inherit; font-size: 12px; line-height: 20px; color: var(--suave); background: none; border: 0; text-decoration: none; cursor: pointer; }
+#controles > *:hover, #controles > *[aria-pressed="true"] { color: var(--texto); }
+#controles > *:focus-visible { outline: 2px solid #ffb29e; outline-offset: -6px; border-radius: 8px; }
+
+#aviso { position: fixed; left: 0; right: 0; top: 50%; text-align: center; color: var(--suave); pointer-events: none; transition: opacity .8s; }
+#aviso.pista { top: auto; bottom: calc(18px + env(safe-area-inset-bottom, 0)); }
+#aviso:empty { opacity: 0; }
+.respaldo { position: fixed; inset: 0; }
+.respaldo video { width: 100%; height: 100%; object-fit: contain; }
